@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>DebtCollector App</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#273c75">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <script src="jspdf.umd.min.js">
+// Tornar funções globais para onclick
+window.adicionarDivida = adicionarDivida;
+window.marcarPago = marcarPago;
+window.apagarDivida = apagarDivida;
+window.gerarRelatorio = gerarRelatorio;
+window.editarJuros = editarJuros;
+window.pesquisarDevedor = pesquisarDevedor;
+window.toggleDarkMode = toggleDarkMode;
+</script>
+
+  <style>
+    :root {
+      --bg-color: #f5f6fa;
+      --text-color: #2f3640;
+      --card-bg: #fff;
+      --primary: #273c75;
+      --primary-hover: #40739e;
+      --border-color: #dcdde1;
+    }
+    body.dark {
+      --bg-color: #1e272e;
+      --text-color: #f5f6fa;
+      --card-bg: #2f3640;
+      --primary: #00a8ff;
+      --primary-hover: #0097e6;
+      --border-color: #353b48;
+    }
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: var(--bg-color);
+      color: var(--text-color);
+      transition: all 0.3s ease;
+      -webkit-font-smoothing:antialiased;
+    }
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 1rem;
+      text-align: center;
+      font-size: 1.2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header button {
+      padding: 0.4rem 0.8rem;
+      border: none;
+      border-radius: 6px;
+      background: #fff;
+      color: var(--primary);
+      cursor: pointer;
+      font-weight: bold;
+    }
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 1rem;
+    }
+    h2 {
+      margin-top: 1rem;
+      color: var(--primary);
+      font-size: 1.05rem;
+    }
+    .card {
+      background: var(--card-bg);
+      padding: 1rem;
+      margin-bottom: 1rem;
+      border-radius: 10px;
+      box-shadow: 0 3px 6px rgba(0,0,0,0.06);
+      transition: all 0.18s;
+    }
+    .card:hover { transform: translateY(-2px); }
+    label { display:block; margin-top:0.5rem; font-weight:600; font-size:0.95rem;}
+    input, select, button { width:100%; padding:0.6rem; margin-top:0.3rem; border:1px solid var(--border-color); border-radius:6px; font-size:1rem;}
+    button { background:var(--primary); color:#fff; cursor:pointer; }
+    button:hover { background:var(--primary-hover); }
+    .dashboard-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:1rem; }
+    .dash-card { background:var(--card-bg); padding:0.9rem; border-radius:8px; text-align:center; box-shadow:0 2px 6px rgba(0,0,0,0.06); }
+    .dash-card h3 { margin:0; font-size:0.95rem; color:var(--primary); }
+    .dash-card p { font-size:1rem; margin-top:0.5rem; font-weight:700; }
+    table { width:100%; border-collapse:collapse; margin-top:0.6rem; font-size:0.95rem; }
+    th, td { padding:0.6rem; border-bottom:1px solid var(--border-color); text-align:center; }
+    th { background:transparent; font-weight:700; color:var(--text-color);}
+    .actions button { width:auto; margin:0.15rem; padding:0.4rem 0.6rem; font-size:0.9rem; border-radius:6px; }
+    .small-ghost { background:transparent; border:1px solid var(--border-color); color:var(--text-color); }
+    #searchBar { width:100%; padding:0.7rem; font-size:1rem; border:1px solid var(--border-color); border-radius:6px; margin-bottom:0.8rem; }
+    .note { font-size:0.85rem; color:gray; margin-top:6px; }
+    @media (max-width:600px) {
+      header { font-size:1rem; }
+      .dash-card p { font-size:0.95rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="display:flex;gap:12px;align-items:center">
+      <div>📊 <strong>CobradorApp</strong></div>
+    </div>
+    <div>
+      <button onclick="toggleDarkMode()">🌙 Tema</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>➕ Adicionar Empréstimo</h2>
+      <label>Nome do Devedor</label>
+      <input type="text" id="nome" placeholder="Ex: João Silva">
+      <label>Valor Emprestado (R$)</label>
+      <input type="number" id="valor" step="0.01" placeholder="300.00">
+      <label>Data de Vencimento</label>
+      <input type="date" id="vencimento">
+      <label>Juros Inicial (%)</label>
+      <input type="number" id="juros" value="30" step="0.01">
+      <div style="height:8px"></div>
+      <button onclick="adicionarDivida()">Adicionar</button>
+      <div class="note">Juros inicial aplicado ao cadastrar. Multas automáticas: +15% (após 15 dias) e +30% (após 30 dias).</div>
+    </section>
+
+    <section class="card">
+      <h2>📋 Dashboard</h2>
+      <div class="dashboard-grid">
+        <div class="dash-card"><h3>Total Devido</h3><p id="totalDevido">R$ 0,00</p></div>
+        <div class="dash-card"><h3>Total em Atraso</h3><p id="totalAtraso">R$ 0,00</p></div>
+        <div class="dash-card"><h3>Qtd. Devedores</h3><p id="qtdDevedores">0</p></div>
+        <div class="dash-card"><h3>Faturado Mês</h3><p id="faturadoMes">R$ 0,00</p></div>
+        <div class="dash-card"><h3>Mês Mais Rentável</h3><p id="mesRentavel">-</p></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>👥 Devedores</h2>
+      <input type="text" id="searchBar" placeholder="🔍 Pesquisar devedor..." onkeyup="pesquisarDevedor()">
+      <table id="tabelaDevedores" aria-label="Tabela de devedores">
+        <thead>
+          <tr><th>Nome</th><th>Valor</th><th>Total Devido</th><th>Juros (%)</th><th>Dias Atraso</th><th>Ações</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    // dados
+    let dividas = JSON.parse(localStorage.getItem('dividas')) || [];
+
+    function salvar() { localStorage.setItem('dividas', JSON.stringify(dividas)); atualizarTabela(); atualizarDashboard(); }
+
+    function adicionarDivida() {
+      let nome = document.getElementById('nome').value.trim();
+      let valor = parseFloat(document.getElementById('valor').value);
+      let vencimento = document.getElementById('vencimento').value;
+      let juros = parseFloat(document.getElementById('juros').value);
+      if (!nome || !valor || !vencimento) { alert('Preencha todos os campos.'); return; }
+      let divida = { id: Date.now(), nome, valor, vencimento, juros, paga:false, pagoEm:null };
+      dividas.push(divida);
+      salvar();
+      document.getElementById('nome').value=''; document.getElementById('valor').value=''; document.getElementById('vencimento').value=''; document.getElementById('juros').value='30';
+    }
+
+    function calcularTotal(divida) {
+      let hoje = new Date();
+      let venc = new Date(divida.vencimento);
+      let diasAtraso = Math.floor((hoje - venc) / (1000*60*60*24));
+      let total = divida.valor + (divida.valor * (divida.juros/100));
+      if (diasAtraso > 15 && diasAtraso <= 30) total += divida.valor * 0.15;
+      if (diasAtraso > 30) total += divida.valor * 0.30;
+      return { total, diasAtraso: diasAtraso>0?diasAtraso:0 };
+    }
+
+    function atualizarTabela() {
+      let tbody = document.querySelector('#tabelaDevedores tbody');
+      tbody.innerHTML = '';
+      dividas.forEach(d => {
+        if (!d.paga) {
+          let { total, diasAtraso } = calcularTotal(d);
+          let tr = document.createElement('tr');
+          tr.innerHTML = `<td>${escapeHtml(d.nome)}</td>
+                          <td>R$ ${d.valor.toFixed(2)}</td>
+                          <td>R$ ${total.toFixed(2)}</td>
+                          <td>${d.juros}% <button class="small-ghost" onclick="editarJuros(${d.id})" title="Editar juros">✏️</button></td>
+                          <td>${diasAtraso} dias</td>
+                          <td class="actions">
+                            <button onclick="marcarPago(${d.id})">Pago</button>
+                            <button class="small-ghost" onclick="apagarDivida(${d.id})">Apagar</button>
+                            <button class="small-ghost" onclick="gerarRelatorio(${d.id})">Relatório</button>
+                          </td>`;
+          tbody.appendChild(tr);
+        }
+      });
+    }
+
+    function atualizarDashboard() {
+      let totalDividas=0, totalAtraso=0, qtd=0, faturadoMes=0;
+      let ganhosPorMes = {};
+      let hoje=new Date(); let mesAtual=hoje.getMonth(), anoAtual=hoje.getFullYear();
+      dividas.forEach(d=>{
+        let { total, diasAtraso } = calcularTotal(d);
+        if (!d.paga) { totalDividas+=total; if (diasAtraso>0) totalAtraso+=total; qtd++; }
+        else if (d.pagoEm) {
+          let data=new Date(d.pagoEm);
+          let chave = `${data.getMonth()+1}/${data.getFullYear()}`;
+          ganhosPorMes[chave] = (ganhosPorMes[chave]||0) + total;
+          if (data.getMonth()===mesAtual && data.getFullYear()===anoAtual) faturadoMes += total;
+        }
+      });
+      let mesRentavel='-'; let maior=0;
+      for (let m in ganhosPorMes) { if (ganhosPorMes[m]>maior) { maior=ganhosPorMes[m]; mesRentavel=`${m} (R$ ${ganhosPorMes[m].toFixed(2)})`; } }
+      document.getElementById('totalDevido').innerText = `R$ ${totalDividas.toFixed(2)}`;
+      document.getElementById('totalAtraso').innerText = `R$ ${totalAtraso.toFixed(2)}`;
+      document.getElementById('qtdDevedores').innerText = qtd;
+      document.getElementById('faturadoMes').innerText = `R$ ${faturadoMes.toFixed(2)}`;
+      document.getElementById('mesRentavel').innerText = mesRentavel;
+    }
+
+    function marcarPago(id) {
+      let hoje = new Date();
+      dividas = dividas.map(d => d.id===id ? {...d, paga:true, pagoEm: hoje.toISOString()} : d);
+      salvar();
+    }
+
+    function apagarDivida(id) { if (confirm('Apagar registro?')) { dividas = dividas.filter(d => d.id!==id); salvar(); } }
+
+    async function gerarRelatorio(id) {
+      // usa jsPDF (CDN). Para ter pdf offline: mantenha o browser online na 1ª visita ou substitua o arquivo jspdf localmente.
+      try {
+        const { jsPDF } = window.jspdf;
+        let d = dividas.find(x=>x.id===id);
+        let { total, diasAtraso } = calcularTotal(d);
+        let doc = new jsPDF();
+        doc.setFontSize(14);
+        doc.text('Relatório de Dívida', 20, 20);
+        doc.setFontSize(12);
+        doc.text(`Nome: ${d.nome}`, 20, 40);
+        doc.text(`Valor Emprestado: R$ ${d.valor.toFixed(2)}`, 20, 50);
+        doc.text(`Juros Inicial: ${d.juros}%`, 20, 60);
+        doc.text(`Data de Vencimento: ${d.vencimento}`, 20, 70);
+        doc.text(`Dias em Atraso: ${diasAtraso}`, 20, 80);
+        doc.text(`Total Devido: R$ ${total.toFixed(2)}`, 20, 90);
+        doc.save(`Relatorio_${d.nome.replace(/\s+/g,'_')}.pdf`);
+      } catch (err) {
+        alert('Erro ao gerar PDF. Verifique se está online (para baixar jsPDF) ou peça para eu incluir jsPDF localmente.');
+        console.error(err);
+      }
+    }
+
+    function pesquisarDevedor() {
+      let filtro = document.getElementById('searchBar').value.toLowerCase();
+      document.querySelectorAll('#tabelaDevedores tbody tr').forEach(row=>{
+        let nome = row.cells[0].innerText.toLowerCase();
+        row.style.display = nome.includes(filtro) ? '' : 'none';
+      });
+    }
+
+    function editarJuros(id) {
+      let novo = prompt('Digite o novo percentual de juros (ex: 30):');
+      if (novo === null) return;
+      novo = novo.replace(',', '.');
+      if (isNaN(Number(novo))) { alert('Percentual inválido'); return; }
+      dividas = dividas.map(d => d.id===id ? {...d, juros: parseFloat(novo)} : d);
+      salvar();
+    }
+
+    function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c])); }
+
+    function toggleDarkMode(){ document.body.classList.toggle('dark'); }
+
+    // service worker registration for PWA (needed for Add to Home Screen on Chrome)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('service-worker.js').catch(e=>console.log('SW failed', e));
+    }
+
+    // init
+    atualizarTabela();
+    atualizarDashboard();
+  
+// Tornar funções globais para onclick
+window.adicionarDivida = adicionarDivida;
+window.marcarPago = marcarPago;
+window.apagarDivida = apagarDivida;
+window.gerarRelatorio = gerarRelatorio;
+window.editarJuros = editarJuros;
+window.pesquisarDevedor = pesquisarDevedor;
+window.toggleDarkMode = toggleDarkMode;
+</script>
+
+</body>
+</html>
